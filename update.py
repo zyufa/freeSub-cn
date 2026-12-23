@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fetch freeSub clash.yaml and replace flag emoji with Chinese country names."""
+"""Fetch freeSub clash.yaml; proxy names keep only the Chinese country name + number."""
 import re
 import urllib.request
 
@@ -34,11 +34,40 @@ def replace_flag(match):
     code = "".join(chr(ord(c) - 0x1F1E6 + 65) for c in match.group(0))
     return NAMES.get(code, code)
 
+def rename_proxies(text):
+    """Keep only the Chinese country name in each proxy name.
+
+    e.g. A\\U0001F7E2台湾res[...]..._dokng.com_e811e61f -> 台湾1
+    The trailing number keeps same-country proxies distinct (and avoids
+    clashing with proxy-group names like 香港/美国). Group references to
+    the old quoted name are rewritten to the new name too.
+    """
+    start = text.find("\nproxies:")
+    if start == -1:
+        start = 0 if text.startswith("proxies:") else -1
+    end = text.find("\nproxy-groups:", start) if start != -1 else -1
+    if start == -1 or end == -1:
+        return text
+    names = re.findall(r'(?m)^[ \t]*(?:-[ \t]+)?name:[ \t]*"([^"]+)"', text[start:end])
+    counts = {}
+    mapping = {}
+    for old in names:
+        if old in mapping:
+            continue
+        m = re.search(r"[\u4e00-\u9fff]+", old)
+        country = m.group(0) if m else "未知"
+        counts[country] = counts.get(country, 0) + 1
+        mapping[old] = f"{country}{counts[country]}"
+    for old, new in mapping.items():
+        text = text.replace(f'"{old}"', f'"{new}"')
+    return text
+
 def transform(text):
     text = ESCAPE_RE.sub(replace_escape, text)
     text = text.replace("\\U0001F3F3\uFE0F", "未知").replace("\\U0001F3F3", "未知")
     text = FLAG_RE.sub(replace_flag, text)
     text = text.replace("🏳️", "未知").replace("🏳", "未知")
+    text = rename_proxies(text)
     return text
 
 def main():
