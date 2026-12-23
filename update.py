@@ -23,12 +23,20 @@ NAMES = {
 }
 
 FLAG_RE = re.compile(r"[\U0001F1E6-\U0001F1FF]{2}")
+# Upstream YAML stores flags as literal \U0001F1xx escape text, not emoji.
+ESCAPE_RE = re.compile(r"\\U0001F1([E-F][0-9A-F])\\U0001F1([E-F][0-9A-F])")
+
+def replace_escape(match):
+    code = "".join(chr(int(g, 16) - 0xE6 + 65) for g in match.groups())
+    return NAMES.get(code, code)
 
 def replace_flag(match):
     code = "".join(chr(ord(c) - 0x1F1E6 + 65) for c in match.group(0))
     return NAMES.get(code, code)
 
 def transform(text):
+    text = ESCAPE_RE.sub(replace_escape, text)
+    text = text.replace("\\U0001F3F3\uFE0F", "未知").replace("\\U0001F3F3", "未知")
     text = FLAG_RE.sub(replace_flag, text)
     text = text.replace("🏳️", "未知").replace("🏳", "未知")
     return text
